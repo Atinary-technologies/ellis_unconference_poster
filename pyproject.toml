@@ -1,0 +1,82 @@
+[project]
+name = "ellis_unconference_poster"
+version = "0.1.0"
+description = "Results, datasets and metrics of the TFM vs. GP Bayesian optimization benchmark"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Rayan Daod Nathoo", email = "rdaod@atinary.com" },
+    { name = "Samuel Belko", email = "sbelko@atinary.com" },
+    { name = "Mahrokh Boroujeni", email = "mboroujeni@atinary.com" },
+]
+dependencies = [
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "pandas>=3.1.1",
+    "pyarrow>=26.0.1",
+    "pyyaml>=6.0.4",
+    "tqdm>=4.70.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+# The ruff rules of this project.
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+exclude = [".venv"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.ruff.lint]
+# The rules: https://docs.astral.sh/ruff/rules/
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # pyflakes
+    "I",      # isort
+    "C",      # flake8-comprehensions
+    "B",      # flake8-bugbear
+    "UP",     # pyupgrade
+    "YTT",    # flake8-2020
+    "N",      # pep8-naming
+    "S",      # bandit
+    "EXE",    # flake8-executable
+    "PGH",    # pygrep-hooks
+    "RET",    # flake8-return
+    "TID",    # flake8-tidy-imports
+    "PTH",    # flake8-use-pathlib
+    "SIM",    # flake8-simplify
+    "PIE",    # flake8-pie
+    "FURB",   # refurb
+    "ARG",    # flake8-unused-arguments
+    "EM",     # flake8-errmsg
+    "ERA",    # eradicate
+    "PERF",   # Perflint
+    "RUF100", # unused noqa
+    "ANN",    # type annotations
+]
+ignore = [
+    "D",      # docstrings
+    "S311",   # pseudo-random generators
+    "ANN002", # types of *args
+    "ANN003", # types of **kwargs
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = [
+    "S101",   # asserts
+    "ARG001", # unused arguments: pytest fixtures need them
+    "ARG002",
+]
+"__init__.py" = ["F401"] # unused imports

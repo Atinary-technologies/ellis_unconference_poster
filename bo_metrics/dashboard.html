@@ -1,0 +1,1313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Can Tabular Foundation Models Replace Gaussian Processes in Bayesian Reaction Optimization?</title>
+<script>
+// Apply the saved theme before the first paint, so the page does not flash in the other theme.
+try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one full-width column. A sticky control bar on top, then the charts in a grid
+   that fills the window. The colors and the font follow the Atinary brand kit: Black Pearl
+   (#001021) and Midnight Blue (#00143c) for the dark theme and the ink, Bondi Blue (#009edf)
+   and Lochmara (#004c79) for the accents, and Gotham (or Montserrat, its free near match). */
+:root {
+  --bg: #f2f6fa;
+  --surface: #ffffff;
+  --ink: #001021;
+  --ink-2: #33475c;
+  --muted: #627488;
+  --grid: #e2e9f0;
+  --axis: #93a3b5;
+  --border: #d3dde8;
+  --chip-off: #e9f0f6;
+  --baseline-row: #e5f4fb;
+  --focus: #009edf;
+  --accent: #004c79;
+  --accent-ink: #ffffff;
+  --accent-text: #004c79;
+  --heading: #00143c;
+  --best: #8796a8;
+  --shadow: rgba(0, 20, 60, 0.16);
+  /* GP-BO and random search have no hue: black and grey on light, light greys on dark. */
+  /* GP-BO with larger initial designs (2×D to 4×D): lighter greys on light, darker on dark. */
+  /* GP-BO and random search with observation noise: lighter greys on light, darker on dark.
+     The levels whose grey is one of the GP-BO initial-design greys use that variable. */
+  --font: "Gotham", "Montserrat", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #001021;
+    --surface: #00143c;
+    --ink: #eef3f8;
+    --ink-2: #b5c3d3;
+    --muted: #8597ad;
+    --grid: #13284c;
+    --axis: #4c6283;
+    --border: #1d335a;
+    --chip-off: #0b2249;
+    --baseline-row: #062c55;
+    --focus: #009edf;
+    --accent: #009edf;
+    --accent-ink: #001021;
+    --accent-text: #3fb8ec;
+    --heading: #ffffff;
+    --best: #8597ad;
+    --shadow: rgba(0, 0, 0, 0.55);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #001021;
+  --surface: #00143c;
+  --ink: #eef3f8;
+  --ink-2: #b5c3d3;
+  --muted: #8597ad;
+  --grid: #13284c;
+  --axis: #4c6283;
+  --border: #1d335a;
+  --chip-off: #0b2249;
+  --baseline-row: #062c55;
+  --focus: #009edf;
+  --accent: #009edf;
+  --accent-ink: #001021;
+  --accent-text: #3fb8ec;
+  --heading: #ffffff;
+  --best: #8597ad;
+  --shadow: rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.45 var(--font);
+}
+.page {
+  padding-block: 24px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+/* Paint the band above the sticky bar, so charts do not scroll through it on a phone. */
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+
+/* The title and the event on the left, the links and the theme on the right, the tabs on a
+   full-width row below. */
+header { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-start; justify-content: space-between; }
+header .title { flex: 1 1 480px; min-width: 0; }
+.subtitle { margin: 0; color: var(--ink-2); font-size: 14px; }
+.header-tools { display: inline-flex; align-items: center; gap: 8px; }
+.icon-link { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--muted); }
+.icon-link:hover { color: var(--ink); }
+.icon-link svg { width: 16px; height: 16px; fill: currentColor; }
+.theme-switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.theme-switch button { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.theme-switch button:hover { color: var(--ink); }
+.theme-switch button[aria-pressed="true"] { background: var(--chip-off); color: var(--ink); }
+.theme-switch svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+h1 { font-size: 22px; font-weight: 700; color: var(--heading); margin: 0 0 4px; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { color: var(--heading); }
+/* The Atinary logo left of the title, and a short brand line above the title. */
+.brand { display: flex; align-items: center; gap: 14px; }
+.brand img { display: block; width: 52px; height: 52px; }
+.eyebrow { margin: 0 0 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-text); }
+
+.controls {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+  margin: 20px calc(-1 * max(16px, env(safe-area-inset-right, 0px))) 16px calc(-1 * max(16px, env(safe-area-inset-left, 0px)));
+  padding-block: 12px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--border);
+  /* Fixed places, so the eye finds each control in the same spot after each change:
+     which runs (methods, batch size), then what to show (metric) and when (iteration). */
+  display: flex; flex-direction: column; gap: 12px;
+}
+.control-row { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-start; }
+#iteration-control { flex: 0 1 520px; }
+/* On a narrow screen the controls stack and fill the screen, so they scroll with the page there. */
+@media (max-width: 760px) {
+  .controls { position: static; }
+  .control-row { flex-direction: column; align-items: stretch; }
+  #iteration-control { flex: none; }
+}
+.control { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.control-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.control[hidden] { display: none; }
+
+.segmented { display: inline-flex; max-width: 100%; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.segmented button {
+  font: inherit; font-size: 13px; line-height: 20px; color: var(--ink-2); background: none; border: 0;
+  padding: 6px 12px; cursor: pointer; border-left: 1px solid var(--border); text-align: center;
+}
+.segmented button:first-child { border-left: 0; }
+.segmented button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.segmented button:hover:not([aria-pressed="true"]):not(:disabled) { background: var(--chip-off); }
+/* A choice that does not apply to the current view: shown, but greyed out. */
+.segmented button:disabled { color: var(--muted); background: var(--chip-off); opacity: 0.6; cursor: not-allowed; }
+
+#iteration-control { align-items: stretch; }
+/* The height of the Metric buttons, so the slider is level with their middle. */
+.slider { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.slider input { flex: 1; min-width: 0; margin: 0; accent-color: var(--focus); }
+.slider output { min-width: 11em; font-size: 13px; color: var(--ink-2); }
+.slider output strong { color: var(--ink); }
+
+.methods { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip {
+  font: inherit; font-size: 13px; display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px 4px 6px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+}
+.chip[aria-pressed="false"] { background: var(--chip-off); color: var(--muted); }
+.chip[aria-pressed="false"] svg { opacity: 0.3; }
+.chip svg { display: block; }
+/* Batch sizes are short numbers with no glyph: give each chip the same width. */
+#batch .chip { min-width: 3em; justify-content: center; padding-inline: 10px; font-variant-numeric: tabular-nums; }
+.control-label .link-button { padding-block: 0; }
+.link-button { font: inherit; font-size: 12px; background: none; border: 0; color: var(--ink-2); text-decoration: underline; cursor: pointer; padding: 4px; }
+.link-button[aria-pressed="true"] { color: var(--accent-text); font-weight: 600; }
+#method-presets:not(:empty)::before { content: "·"; color: var(--ink-2); padding: 0 2px; }
+
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* The selected metric and its notes: the second part of the menu bar, below the menus. */
+.band-note { margin: 0; padding-top: 12px; border-top: 1px solid var(--border); color: var(--ink-2); font-size: 13px; }
+.band-note strong { color: var(--ink); }
+.band-note .section-head { margin: 0 0 6px; }
+.band-note h2 { color: var(--ink); }
+.band-note ul { margin: 0; padding-left: 18px; }
+
+/* The chart across datasets on top, then a section with one chart per dataset. */
+.panels { display: grid; gap: 16px; }
+.section-head { margin: 16px 0 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.section-head h2 { font-size: 17px; margin: 0; text-wrap: balance; }
+.section-head p { margin: 0; color: var(--ink-2); font-size: 13px; }
+.section-head .link-button { margin-left: auto; font-size: 13px; }
+/* Per dataset, each card is a chart with its table folded below it. */
+.dataset-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); }
+
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; min-width: 0; container-type: inline-size; }
+/* The plot takes 2/3 of the card and the table 1/3. A narrow card puts the table below. */
+.card-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+@container (max-width: 600px) { .card-body { grid-template-columns: minmax(0, 1fr); } }
+.card.stacked .card-body { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.values-fold summary { cursor: pointer; color: var(--ink-2); font-size: 13px; padding: 2px 0; }
+.values-fold[open] summary { margin-bottom: 6px; }
+/* Dataset info: the fields as label-value pairs, then the parameters as a table. */
+.info { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0 0 12px; font-size: 13px; }
+.info dt { color: var(--muted); }
+.info dd { margin: 0; overflow-wrap: anywhere; }
+.info a { color: var(--ink-2); }
+table.params { table-layout: auto; font-size: 13px; }
+table.params th, table.params td { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+/* The title of a per-dataset chart. */
+.card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 24px; margin-bottom: 12px; }
+.card-title { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+/* The Aggregation type menu right after the "All datasets" heading, and the description
+   that it changes on its own line just below them. */
+.spread { display: flex; align-items: center; gap: 10px; }
+.section-head.with-menu { align-items: center; }
+.card h2 { font-size: 15px; margin: 0; font-weight: 600; }
+.chart { position: relative; min-width: 0; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart .axis-title { fill: var(--ink-2); font-size: 12px; }
+.chart .gridline { stroke: var(--grid); stroke-width: 1; }
+.chart .axis { stroke: var(--axis); stroke-width: 1; }
+.chart .best { stroke: var(--best); stroke-width: 1; stroke-dasharray: 2 3; }
+/* A legend below a section heading, one item on each row. */
+.chart-legend { flex-basis: 100%; flex-direction: column; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--grid); border-radius: 6px; font-size: 13px; color: var(--ink-2); }
+.chart-legend .key { display: inline-flex; align-items: center; gap: 8px; }
+.chart-legend svg { flex: none; }
+.chart-legend .key-line { stroke: var(--ink-2); stroke-width: 2; }
+.chart-legend .key-band { fill: var(--ink-2); fill-opacity: 0.2; }
+.chart-legend .key-dotted { stroke: var(--best); stroke-width: 1; stroke-dasharray: 2 3; }
+.chart-legend .key-box { fill: none; stroke: var(--ink-2); stroke-width: 1.2; }
+.chart-legend .key-models { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; }
+.chart .box-label { fill: var(--ink); font-size: 12px; }
+.chart .crosshair { stroke: var(--ink-2); stroke-width: 1; }
+.chart .eval-line { stroke: var(--focus); stroke-width: 1.5; }
+.chart .eval-label { fill: var(--accent-text); font-size: 10px; font-weight: 600; }
+
+.values { min-width: 0; font-size: 13px; overflow-x: auto; }
+/* Fixed layout: the value, nAUC and seed-IQR columns get the width of their longest text over all
+   iterations (see columnWidths), so they do not move when the slider moves. */
+table { border-collapse: collapse; margin-top: 0; font-variant-numeric: tabular-nums; width: 100%; table-layout: fixed; }
+th, td { padding: 5px 6px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+/* The swatch, then the method name, which wraps onto a second line in a narrow table. */
+.method-cell { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: center; gap: 6px; }
+th:first-child, td:first-child { text-align: left; white-space: normal; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; }
+/* The baseline method (GP-BO): a light background and a semibold name, so the other rows compare with it. */
+tr.baseline td { background: var(--baseline-row); }
+tr.baseline .method-cell { font-weight: 600; }
+/* A header that sorts the table: it looks like the header text, with an arrow when it sorts. */
+.sort { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; white-space: nowrap; }
+.sort:hover, .sort[aria-pressed="true"] { color: var(--ink); }
+/* The value, nAUC and seed-IQR cells: the line's value, with the band's edges, if any, on a second line below it. */
+.cell-band { display: block; color: var(--muted); font-size: 12px; }
+
+.tooltip {
+  position: fixed; pointer-events: none; z-index: 10; display: none;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; min-width: 200px;
+  box-shadow: 0 6px 24px var(--shadow); font-variant-numeric: tabular-nums;
+}
+.tooltip .tt-title { font-weight: 600; margin-bottom: 4px; }
+.tooltip .tt-row { display: grid; grid-template-columns: 16px 1fr auto; gap: 6px; align-items: center; }
+.tooltip .tt-value { text-align: right; }
+.tooltip .tt-band { color: var(--muted); }
+
+.empty { color: var(--muted); padding: 32px; text-align: center; }
+
+/* The comparisons: one tab each, under the page title. Each tab has its own methods and charts. */
+.tabs { flex: 1 0 100%; display: flex; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.tabs[hidden] { display: none; }
+.tabs button {
+  font: inherit; font-size: 14px; color: var(--ink-2); background: none; border: 0;
+  border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 8px 12px; cursor: pointer; white-space: nowrap;
+}
+.tabs button[aria-selected="true"] { color: var(--heading); border-bottom-color: var(--focus); font-weight: 600; }
+.tabs button:hover:not([aria-selected="true"]) { color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div class="title brand">
+      <a href="https://www.atinary.com" target="_blank" rel="noopener"><img src="data:image/png;base64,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" alt="Atinary"></a>
+      <div>
+      <p class="eyebrow">Atinary · Self-Driving Labs®</p>
+      <h1>Can Tabular Foundation Models Replace Gaussian Processes in Bayesian Reaction Optimization?</h1>
+      <p class="subtitle">Poster at the ELLIS UnConference, Paris, 8 December 2026</p>
+      </div>
+    </div>
+    <div class="header-tools">
+    <a class="icon-link" href="https://github.com/Atinary-technologies/ellis_unconference_poster" target="_blank" rel="noopener" title="Code and data on GitHub" aria-label="GitHub repository"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
+    <div class="theme-switch" role="group" aria-label="Theme" id="theme">
+      <button type="button" data-theme-choice="light" title="Light" aria-label="Light theme"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+      <button type="button" data-theme-choice="system" title="System" aria-label="System theme"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button>
+      <button type="button" data-theme-choice="dark" title="Dark" aria-label="Dark theme"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+    </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Comparison" id="comparisons"></nav>
+  </header>
+
+  <div class="controls">
+    <div class="control-row">
+      <div class="control" id="methods-control"><span class="control-label">Methods <span id="method-count"></span> <button class="link-button" id="all-methods">all</button><button class="link-button" id="no-methods">none</button><span id="method-presets"></span></span><div class="methods" id="methods"></div></div>
+      <div class="control" id="batch-control"><span class="control-label">Batch size</span><div class="methods" role="group" aria-label="Batch size" id="batch"></div></div>
+    </div>
+    <div class="control-row">
+      <div class="control" id="metric-control"><span class="control-label">Metric</span><div class="segmented" role="group" aria-label="Metric" id="metric"></div></div>
+      <div class="control" id="chart-control"><span class="control-label">Chart</span><div class="segmented" role="group" aria-label="Chart" id="chart"></div></div>
+      <div class="control" id="iteration-control"><label class="control-label" for="iteration">Iteration</label><div class="slider"><span id="iteration-first">1</span><input type="range" id="iteration" min="1" max="1" step="1"><span id="iteration-last"></span><output id="iteration-value" for="iteration"></output></div></div>
+    </div>
+    <div class="band-note" id="band-note"></div>
+  </div>
+
+  <div class="panels" id="panels"></div>
+</div>
+<div class="tooltip" id="tooltip" role="status"></div>
+
+<script>
+"use strict";
+const DATA = /*__DATA__*/null;
+
+const fmt = new Intl.NumberFormat("en", { maximumSignificantDigits: 3 });
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const methodById = Object.fromEntries(DATA.methods.map((m) => [m.id, m]));
+const metricById = Object.fromEntries(DATA.metrics.map((m) => [m.id, m]));
+
+const state = {
+  metric: DATA.metrics[0].id,
+  view: null,
+  batch: null,
+  evaluation: null,
+  hidden: new Set(),
+  // The order of the table rows: "value-desc" (highest value of the line first),
+  // "value-asc", "nauc-desc" (highest nAUC first), "nauc-asc", "spread-asc" (lowest seed IQR
+  // of the nAUC first), "spread-desc", or "method" (the legend order).
+  sort: "value-desc",
+  // "curves" (a line per method over the iterations) or "boxes" (box plots of the nAUC at the
+  // selected iteration). Only a comparison with a box layout has the boxes.
+  chart: "curves",
+};
+const SORTS = ["value-desc", "value-asc", "nauc-desc", "nauc-asc", "spread-asc", "spread-desc", "method"];
+// The per-dataset tables that the reader opened. They stay open after a change.
+const openTables = new Set();
+
+// The selected metric, and the batch sizes and datasets that it has.
+function metric() { return metricById[state.metric]; }
+// The comparisons in tab order, each with its title. DATA.metrics is in that order.
+function comparisons() {
+  return unique(DATA.metrics.map((m) => m.comparison)).map((id) => ({ id, title: DATA.metrics.find((m) => m.comparison === id).comparisonTitle }));
+}
+// The metrics of the selected comparison, for the Metric buttons.
+function comparisonMetrics() { return DATA.metrics.filter((m) => m.comparison === metric().comparison); }
+// The metric to show on another tab: the same metric as now if that comparison has it, or its first.
+function metricInComparison(id) {
+  const metrics = DATA.metrics.filter((m) => m.comparison === id);
+  return (metrics.find((m) => m.key === metric().key) || metrics[0]).id;
+}
+function batchSizes() { return unique(metric().panels.map((p) => p.batchSize)).sort((a, b) => a - b); }
+// An iteration selects one batch, so iteration i ends at evaluation i * batch size.
+function batch() { return Number(state.batch); }
+function lastIteration() {
+  const panels = metric().panels.filter((p) => p.batchSize === batch());
+  return Math.max(...panels.flatMap((p) => Object.values(p.series).map((s) => s.x[s.x.length - 1])));
+}
+function iteration() { return Math.ceil(state.evaluation / batch()); }
+function hasView(id) { return metric().panels.some((p) => p.view === id); }
+// The views of the chart on top, in the order of the Aggregation type buttons. state.view is one of them.
+function spreadViews() { return ["across_datasets", "bootstrap"].filter(hasView); }
+function boxMode() { return state.chart === "boxes" && Boolean(boxLayout()); }
+
+// Change each choice that the selected metric does not have to its first choice.
+function keepValidState() {
+  if (!metricById[state.metric]) state.metric = DATA.metrics[0].id;
+  if (!spreadViews().includes(state.view)) state.view = spreadViews()[0];
+  if (!["curves", "boxes"].includes(state.chart)) state.chart = "curves";
+  const batches = batchSizes();
+  if (!batches.includes(Number(state.batch))) state.batch = String(batches[0]);
+  // The tables start at the last iteration, where the runs end. A change of batch size
+  // keeps the number of evaluations, rounded up to the end of an iteration.
+  const last = lastIteration();
+  const evaluation = Number(state.evaluation);
+  const wanted = Number.isInteger(evaluation) && evaluation >= 1 ? Math.ceil(evaluation / batch()) : last;
+  state.evaluation = Math.min(wanted, last) * batch();
+}
+
+function unique(values) { return Array.from(new Set(values)); }
+
+function el(tag, attrs, children) {
+  const node = tag.startsWith("svg:") ? document.createElementNS(SVG_NS, tag.slice(4)) : document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value === undefined || value === null) continue;
+    if (key === "text") node.textContent = value;
+    // SVG attributes do not read CSS variables, so set a token color as a style.
+    else if (typeof value === "string" && value.startsWith("var(")) node.style.setProperty(key, value);
+    else node.setAttribute(key, value);
+  }
+  for (const child of children || []) node.append(child);
+  return node;
+}
+
+// ---------- State in the URL, so a link opens the same selection ----------
+
+function readHash() {
+  try {
+    const params = new URLSearchParams(location.hash.slice(1));
+    if (params.has("metric")) state.metric = params.get("metric");
+    if (params.has("view")) state.view = params.get("view");
+    if (params.has("batch")) state.batch = params.get("batch");
+    if (params.has("eval")) state.evaluation = Number(params.get("eval"));
+    if (params.has("chart")) state.chart = params.get("chart");
+    const sort = params.get("sort");
+    if (SORTS.includes(sort)) state.sort = sort;
+    if (params.has("hide")) state.hidden = new Set(params.get("hide").split(",").filter((id) => methodById[id] && !methodById[id].bound));
+  } catch (error) { /* A bad hash keeps the defaults. */ }
+}
+
+function writeHash() {
+  const params = new URLSearchParams({ metric: state.metric, view: state.view, batch: state.batch, eval: String(state.evaluation), sort: state.sort });
+  if (state.chart !== "curves") params.set("chart", state.chart);
+  if (state.hidden.size) params.set("hide", Array.from(state.hidden).join(","));
+  try { history.replaceState(null, "", "#" + params.toString()); } catch (error) { /* file:// in some browsers */ }
+}
+
+// ---------- Controls ----------
+
+// Each option is [value, label], or [value, label, reason] for an option that is greyed out.
+// ``buttonClass`` is "chip" for buttons in the style of the method chips.
+function segmented(container, options, current, onPick, buttonClass = null) {
+  container.replaceChildren(...options.map(([value, label, disabledReason]) => {
+    const button = el("button", {
+      type: "button", class: buttonClass, "aria-pressed": String(value === current), text: label, "data-focus-key": `${container.id}:${value}`,
+      disabled: disabledReason ? "" : null, title: disabledReason || null,
+    });
+    button.addEventListener("click", () => onPick(value));
+    return button;
+  }));
+}
+
+function renderControls() {
+  const tabs = document.getElementById("comparisons");
+  tabs.replaceChildren(...comparisons().map((c) => {
+    const tab = el("button", { type: "button", role: "tab", "aria-selected": String(c.id === metric().comparison), text: c.title, "data-focus-key": `comparison:${c.id}` });
+    tab.addEventListener("click", () => update({ metric: metricInComparison(c.id) }));
+    return tab;
+  }));
+  tabs.hidden = comparisons().length < 2;
+
+  segmented(document.getElementById("metric"), comparisonMetrics().map((m) => [m.id, m.title]), state.metric, (m) => update({ metric: m }));
+  document.getElementById("metric-control").hidden = comparisonMetrics().length < 2;
+  segmented(document.getElementById("chart"), [["curves", "Curves"], ["boxes", "nAUC box plots"]], boxMode() ? "boxes" : "curves", (c) => update({ chart: c }));
+  document.getElementById("chart-control").hidden = !boxLayout();
+
+
+  const batches = batchSizes();
+  const batchOptions = batches.map((b) => [String(b), String(b)]);
+  segmented(document.getElementById("batch"), batchOptions, state.batch, (b) => update({ batch: b }), "chip");
+  document.getElementById("batch-control").hidden = batches.length < 2;
+
+  const slider = document.getElementById("iteration");
+  Object.assign(slider, { min: 1, max: lastIteration(), value: iteration() });
+  document.getElementById("iteration-last").textContent = lastIteration();
+
+  document.getElementById("method-presets").replaceChildren(...methodPresets().map(([label, kept]) => {
+    const active = toggleableMethods().every((m) => state.hidden.has(m.id) !== kept.has(m.id));
+    const button = el("button", { type: "button", class: "link-button", "aria-pressed": String(active), title: `Show ${label} only`, "data-focus-key": `preset:${label}`, text: label });
+    button.addEventListener("click", () => update({ hidden: new Set(toggleableMethods().filter((m) => !kept.has(m.id)).map((m) => m.id)) }));
+    return button;
+  }));
+
+  const shown = toggleableMethods().filter((m) => !state.hidden.has(m.id)).length;
+  document.getElementById("method-count").textContent = `(${shown})`;
+  document.getElementById("methods").replaceChildren(...toggleableMethods().map((m) => {
+    const chip = el("button", { type: "button", class: "chip", "aria-pressed": String(!state.hidden.has(m.id)), title: "Show or hide " + m.label, "data-focus-key": `method:${m.id}` },
+      [legendGlyph(m), document.createTextNode(m.label)]);
+    chip.addEventListener("click", () => {
+      const hidden = new Set(state.hidden);
+      if (hidden.has(m.id)) hidden.delete(m.id); else hidden.add(m.id);
+      update({ hidden });
+    });
+    return chip;
+  }));
+}
+
+function legendGlyph(method) {
+  const svg = el("svg:svg", { width: 26, height: 14, viewBox: "0 0 26 14", "aria-hidden": "true" });
+  svg.append(el("svg:line", { x1: 1, y1: 7, x2: 25, y2: 7, stroke: colorOf(method), "stroke-width": 2, "stroke-dasharray": dashOf(method, true) }));
+  return svg;
+}
+
+// The dash pattern of a method's line, smaller in a legend.
+function dashOf(method, small) {
+  if (method.line === "dashed") return small ? "4 3" : "6 4";
+  if (method.line === "dotted") return small ? "1.5 2.5" : "2 3";
+  return null;
+}
+
+// A small picture of a method for tables and tooltips: its line.
+function swatch(method) {
+  const svg = el("svg:svg", { width: 14, height: 14, viewBox: "0 0 14 14", "aria-hidden": "true" });
+  svg.append(el("svg:line", { x1: 0, y1: 7, x2: 14, y2: 7, stroke: colorOf(method), "stroke-width": 2, "stroke-dasharray": dashOf(method, true) }));
+  return svg;
+}
+
+// ---------- Colors ----------
+
+// A method with a darkColor (black or grey, without a hue) gets a CSS variable that changes
+// with the theme, so its line stays visible on a dark page. The variables use the index of
+// the method, because a method ID can have a dot.
+const METHOD_COLOR_VARIABLES = new Map(DATA.methods.filter((m) => m.darkColor).map((m, i) => [m.id, `--method-color-${i}`]));
+function methodColorRules() {
+  const declarations = (key) => DATA.methods.filter((m) => m.darkColor).map((m) => `${METHOD_COLOR_VARIABLES.get(m.id)}: ${m[key]};`).join(" ");
+  const dark = declarations("darkColor");
+  return `:root { ${declarations("color")} }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ${dark} } }
+:root[data-theme="dark"] { ${dark} }`;
+}
+document.head.append(el("style", { text: methodColorRules() }));
+function colorOf(method) {
+  const variable = METHOD_COLOR_VARIABLES.get(method.id);
+  return variable ? `var(${variable})` : method.color;
+}
+
+// The point of a method's line under the crosshair.
+function hoverDot(method, x, y) {
+  return el("svg:circle", {
+    cx: x.toFixed(1), cy: y.toFixed(1), r: 4, fill: colorOf(method), stroke: "var(--surface)", "stroke-width": 1.2,
+  });
+}
+
+// ---------- Panels ----------
+
+function metricMethods() { return DATA.methods.filter((m) => metric().methodIds.includes(m.id)); }
+// The bound ("Theoretical maximum") has no chip: it always shows, as the reference for the other methods.
+function toggleableMethods() { return metricMethods().filter((m) => !m.bound); }
+
+// The method presets next to "all" and "none", from the box layout of the tab: one preset for
+// each group (for example an initial-design size), and one for each model over all groups.
+// Each preset is a label and the set of the method IDs that it shows. A preset shows only if
+// a method of the metric is in it.
+function methodPresets() {
+  const layout = boxLayout();
+  if (!layout) return [];
+  const presets = [
+    ...layout.groups.map((group) => [group.label, new Set(group.methodIds)]),
+    ...layout.modelLabels.map((label, j) => [label, new Set(layout.groups.map((group) => group.methodIds[j]))]),
+  ];
+  return presets.filter(([, ids]) => toggleableMethods().some((m) => ids.has(m.id)));
+}
+
+function panelsOf(view) {
+  const panels = metric().panels.filter((p) => p.view === view && p.batchSize === batch());
+  return panels.sort((a, b) => String(a.dataset).localeCompare(String(b.dataset)));
+}
+
+// The y axis of all charts has a log scale. A log scale has no 0, so the axis starts just below the
+// smallest positive value, and a value of 0 sits on the bottom edge (see logScale).
+function yDomain(panels) {
+  // All methods count, also hidden ones, so the axis does not jump when a method is toggled.
+  const values = [];
+  for (const panel of panels) {
+    for (const series of Object.values(plotSeries(panel))) values.push(...series.lower, ...series.center, ...series.upper);
+  }
+  // A metric with a fixed range (a share from 0 to 1) keeps its top.
+  return logDomain(values, panels[0].yMax);
+}
+
+// The series that a chart draws: the gap to the best value (s.plot) for a metric with showGap,
+// else the value. The tables keep panel.series. Computed once per panel.
+function plotSeries(panel) {
+  if (!panel._plotSeries) {
+    panel._plotSeries = Object.fromEntries(Object.entries(panel.series).map(([id, s]) => [id, s.plot ? { x: s.x, ...s.plot } : s]));
+  }
+  return panel._plotSeries;
+}
+
+function metricGap() { return metric().showGap; }
+function naucName() { return metricGap() ? "1 − nAUC" : "nAUC"; }
+
+// The log range of ``values`` from the smallest positive value to the largest, or to ``top``, with a small margin.
+function logDomain(values, top) {
+  let lo = Infinity, hi = top ?? -Infinity;
+  for (const v of values) {
+    if (v > 0) lo = Math.min(lo, v);
+    if (top == null) hi = Math.max(hi, v);
+  }
+  if (!Number.isFinite(lo) || !(hi > 0)) return [0.01, 1];
+  if (hi <= lo) { lo /= 2; hi *= 2; }
+  const pad = Math.pow(hi / lo, 0.03);
+  return [lo / pad, hi * pad];
+}
+
+// The y pixel of a value on a log axis from ``domain[0]`` (the bottom, at ``bottom`` px) to
+// ``domain[1]`` (the top, at ``top`` px). A value at or below the bottom of the axis, 0 included, sits on the bottom edge.
+function logScale(domain, top, bottom) {
+  const [l0, l1] = domain.map(Math.log10);
+  return (y) => top + (1 - (Math.log10(Math.max(y, domain[0])) - l0) / (l1 - l0)) * (bottom - top);
+}
+
+// The ticks of a log axis: 1, 2 and 5 of each power of 10, or more when the range is short.
+function logTicks(lo, hi) {
+  const ticks = (mantissas) => {
+    const out = [];
+    for (let power = Math.floor(Math.log10(lo)); power <= Math.ceil(Math.log10(hi)); power++) {
+      for (const m of mantissas) {
+        // Round, so 3 × 0.1 prints as 0.3, not 0.30000000000000004.
+        const t = Number((m * Math.pow(10, power)).toPrecision(6));
+        if (t >= lo && t <= hi) out.push(t);
+      }
+    }
+    return out;
+  };
+  for (const mantissas of [[1], [1, 2, 5], [1, 2, 3, 4, 5, 6, 7, 8, 9]]) {
+    const out = ticks(mantissas);
+    if (out.length >= 4) return out;
+  }
+  // A range shorter than one step of 1 to 9 gets the ticks of a linear axis.
+  return niceTicks(lo, hi, 4).filter((t) => t > 0);
+}
+
+function niceTicks(lo, hi, count) {
+  const raw = (hi - lo) / count;
+  const power = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * power).find((s) => s >= raw);
+  const ticks = [];
+  for (let t = Math.ceil(lo / step) * step; t <= hi + step * 1e-9; t += step) {
+    // Add 0 to turn a rounded -0 into 0, which the axis prints as "0", not "-0".
+    ticks.push(Math.round(t / step) * step + 0);
+  }
+  return ticks;
+}
+
+// A legend: a bordered box with a small picture of each mark and what it shows.
+// ``kind`` is "line", "band", "vline", "box" or "models" (the color of each model of the box plots).
+function chartLegend(entries) {
+  const shapes = {
+    line: () => el("svg:line", { class: "key-line", x1: 1, y1: 7, x2: 25, y2: 7 }),
+    band: () => el("svg:rect", { class: "key-band", x: 1, y: 2, width: 24, height: 10 }),
+    vline: () => el("svg:line", { class: "key-dotted", x1: 13, y1: 0, x2: 13, y2: 14 }),
+    box: () => el("svg:g", {}, [
+      el("svg:line", { class: "key-box", x1: 13, y1: 0, x2: 13, y2: 14 }),
+      el("svg:rect", { class: "key-box", x: 6, y: 3, width: 14, height: 8, style: "fill: var(--surface)" }),
+      el("svg:line", { class: "key-box", x1: 6, y1: 7, x2: 20, y2: 7, "stroke-width": 2 }),
+    ]),
+  };
+  return el("div", { class: "chart-legend", role: "list" }, entries.map(([kind, text]) =>
+    kind === "models" ? el("span", { class: "key key-models", role: "listitem" }, boxModelKeys()) :
+    el("span", { class: "key", role: "listitem" }, [
+      el("svg:svg", { width: 26, height: 14, viewBox: "0 0 26 14", "aria-hidden": "true" }, [shapes[kind]()]),
+      el("span", { text }),
+    ])));
+}
+
+function renderPanels() {
+  const container = document.getElementById("panels");
+  const boxes = boxMode();
+  // The box plots over datasets summarize like the "Median, IQR" view, so its table goes below them.
+  const top = panelsOf(boxes ? "across_datasets" : state.view);
+  const perDataset = panelsOf("per_dataset");
+
+  // What the line and the band of the "All datasets" chart show, for each choice of the Aggregation type menu.
+  const lineAndBand = {
+    across_datasets: [
+      ["Line", "the median over datasets of the mean over seeds."],
+      ["Band", "the interquartile range (25th to 75th percentile) over datasets. It shows how much the datasets differ."],
+    ],
+    bootstrap: [
+      ["Line", "the mean over datasets of the mean over seeds."],
+      ["Band", `the ${topInterval()} of the line, from a bootstrap: the seeds of each dataset are resampled ${DATA.bootstrapResamples} times. It shows how much the line can change with other runs on the same datasets.`],
+    ],
+  }[state.view] || [];
+  const topLegend = boxes ? boxLegend("datasets", metricGap() ? "1 minus the mean nAUC over the seeds of one dataset" : "the mean nAUC over the seeds of one dataset") : lineAndBand.map(([label, text]) => [label.toLowerCase(), `${label}: ${text}`]);
+  const items = [
+    ...metric().notes.map((n) => [n.label, n.text]),
+    ["Y axis", "log scale. A value of 0 sits on the bottom edge."],
+    ["nAUC", "the area under the curve of a run, from iteration 1 to the selected iteration, divided by the area under the theoretical maximum. 1 = the most that a run can have at each iteration."],
+    [SPREAD_HEADER, {
+      per_dataset: "the IQR of the nAUC over seeds. Lower = more consistent.",
+      across_datasets: "the IQR of the nAUC over the seeds of each dataset. Lower = more consistent. The table gives its median and IQR over datasets.",
+      bootstrap: `the IQR of the nAUC over the seeds of each dataset. Lower = more consistent. The table gives its mean over datasets and its ${topInterval()}.`,
+    }[state.view]],
+  ].filter(([, text]) => text);
+  document.getElementById("band-note").replaceChildren(
+    el("div", { class: "section-head" }, [el("h2", { text: metric().title }), el("p", { text: metric().description })]),
+    el("ul", {}, items.map(([label, text]) => el("li", {}, [el("strong", { text: `${label}: ` }), document.createTextNode(text)]))),
+  );
+
+  if (!top.length && !perDataset.length) { container.replaceChildren(el("div", { class: "empty", text: "No chart matches this selection." })); return; }
+
+  // Keep the height of the old charts until the new ones are drawn. Without it, the page is
+  // short for a moment while drawChart reads the layout, and the browser scrolls to the top.
+  container.style.minHeight = `${container.offsetHeight}px`;
+
+  const sections = top.length ? [
+    el("div", { class: "section-head with-menu" }, [
+      el("h2", { text: "All datasets" }),
+      ...(boxes ? [] : [spreadMenu()]),
+      chartLegend(topLegend),
+    ]),
+    ...top.map((panel) => card(panel)),
+  ] : [];
+  if (perDataset.length) {
+    const designLineCount = Math.max(0, ...perDataset.map((panel) => panel.initialDesignEnds.length));
+    const legend = chartLegend(boxes ? boxLegend("seeds", metricGap() ? "1 minus the nAUC of one seed" : "the nAUC of one seed") : [
+      ["line", "Line: the median over seeds"],
+      ["band", "Band: the interquartile range over seeds"],
+      ...(designLineCount === 1 ? [["vline", "Vertical dotted line: end of initial design"]] : []),
+      ...(designLineCount > 1 ? [["vline", "Vertical dotted lines: end of each initial design size"]] : []),
+    ]);
+    const grid = el("div", { class: "dataset-grid" }, perDataset.map((panel) => card(panel)));
+    sections.push(
+      el("div", { class: "section-head" }, [
+        el("h2", { text: "Per dataset" }),
+        el("p", { text: "Each chart shows one dataset." }),
+        foldAllButton(grid),
+        legend,
+      ]),
+      grid,
+    );
+  }
+  container.replaceChildren(...sections);
+  drawAllCharts();
+  container.style.minHeight = "";
+}
+
+// One chart with its table. The y range is taken over all batch sizes of the same view
+// and dataset, so the axis stays still when the batch size changes.
+function card(panel) {
+  const domain = yDomain(metric().panels.filter((p) => p.view === panel.view && p.dataset === panel.dataset));
+  const chart = el("div", { class: "chart" });
+  const values = el("div", { class: "values" });
+  // Per dataset, the charts share the width, so the table folds under its chart.
+  let side = values;
+  if (panel.view === "per_dataset") {
+    const key = `${state.metric}:${panel.dataset}`;
+    side = el("details", { class: "values-fold" }, [el("summary"), values]);
+    side.open = openTables.has(key);
+    side.addEventListener("toggle", () => { if (side.open) openTables.add(key); else openTables.delete(key); });
+    chart._summary = side.querySelector("summary");
+  }
+  const info = panel.view === "per_dataset" ? datasetInfo(panel.dataset) : null;
+  chart._panel = panel;
+  chart._domain = domain;
+  chart._box = boxMode();
+  chart._values = values;
+  // The controls already give the metric, the batch size and the counts, so the titles do not.
+  const perDataset = panel.view === "per_dataset";
+  const body = el("div", { class: "card-body" }, info ? [chart, side, info] : [chart, side]);
+  // The "All datasets" section heading names the chart on top, so its card has no title.
+  if (!perDataset) return el("article", { class: "card" }, [body]);
+  const title = el("div", { class: "card-title" }, [el("h2", { text: datasetTitle(panel.dataset) })]);
+  return el("article", { class: "card stacked" }, [el("div", { class: "card-head" }, [title]), body]);
+}
+
+// The title of a per-dataset chart: the dataset ID and its dimensionality, e.g. "olympus_suzuki (4D)".
+function datasetTitle(dataset) {
+  const dimension = DATA.datasets[dataset]?.dimension;
+  return dimension == null ? dataset : `${dataset} (${dimension}D)`;
+}
+
+// The fold "Dataset info" of a dataset: the fields of datasets.csv, then its parameters.
+// It stays open after a change, like the tables.
+function datasetInfo(dataset) {
+  const info = DATA.datasets[dataset];
+  if (!info) return null;
+  const key = `info:${dataset}`;
+  const parameters = el("table", { class: "params" }, [
+    el("thead", {}, [el("tr", {}, ["Parameter", "Type", "Values"].map((text) => el("th", { text })))]),
+    el("tbody", {}, info.parameters.map((p) => el("tr", {}, [p.name, p.kind, p.values].map((text) => el("td", { text }))))),
+  ]);
+  const fold = el("details", { class: "values-fold" }, [el("summary", { text: "Dataset info" }), infoList(info.fields), parameters]);
+  fold.open = openTables.has(key);
+  fold.addEventListener("toggle", () => { if (fold.open) openTables.add(key); else openTables.delete(key); });
+  return fold;
+}
+
+// The label-value pairs of a "Dataset info" fold. A field with an href is a link.
+function infoList(fields) {
+  return el("dl", { class: "info" }, fields.flatMap((f) => [
+    el("dt", { text: f.label }),
+    el("dd", {}, [f.href ? el("a", { href: f.href, target: "_blank", rel: "noopener", text: f.text }) : document.createTextNode(f.text)]),
+  ]));
+}
+
+// A button that opens all folds of the per-dataset charts, or closes them when all are open.
+function foldAllButton(grid) {
+  const folds = () => Array.from(grid.querySelectorAll("details"));
+  const button = el("button", { type: "button", class: "link-button", "data-focus-key": "fold-all" });
+  const label = () => { button.textContent = folds().every((f) => f.open) ? "Collapse all" : "Expand all"; };
+  button.addEventListener("click", () => {
+    const open = !folds().every((f) => f.open);
+    for (const fold of folds()) fold.open = open;
+    label();
+  });
+  // A "toggle" event does not bubble, so listen in the capture phase to see each fold.
+  grid.addEventListener("toggle", label, true);
+  label();
+  return button;
+}
+
+// showEvaluation draws the box plots, as they show the selected iteration.
+function drawAllCharts() {
+  for (const chart of document.querySelectorAll(".chart")) if (!chart._box) drawChart(chart, chart._panel, chart._domain);
+  showEvaluation();
+}
+
+// Move the evaluation line of each chart and fill its table, without drawing the charts again.
+function showEvaluation() {
+  const value = document.getElementById("iteration-value");
+  value.replaceChildren(el("strong", { text: `${iteration()} of ${lastIteration()}` }),
+    document.createTextNode(batch() > 1 ? ` (${state.evaluation} evaluations)` : ""));
+  for (const chart of document.querySelectorAll(".chart")) {
+    const line = chart._evalLine;
+    if (line) {
+      // If the runs of a chart end before the slider, the chart shows its own last iteration.
+      // This is only a guard: at one batch size, check_same_runs makes all runs the same length.
+      const shown = Math.min(iteration(), chart._lastX);
+      const x = chart._sx(shown).toFixed(1);
+      line.setAttribute("x1", x);
+      line.setAttribute("x2", x);
+      chart._evalLabel.setAttribute("x", x);
+      // Near an edge of the plot, put the label on the side that has room, so it stays inside.
+      const share = (x - chart._plotLeft) / (chart._plotRight - chart._plotLeft);
+      chart._evalLabel.setAttribute("text-anchor", share > 0.85 ? "end" : share < 0.15 ? "start" : "middle");
+      chart._evalLabel.textContent = `iteration ${shown}`;
+    }
+    if (chart._box) drawBoxChart(chart, chart._panel);
+    if (chart._summary) chart._summary.textContent = "Values";
+    chart._values.replaceChildren(...valuesTable(chart._panel));
+  }
+}
+
+function chartHeight(panel, width) {
+  // At least 280 px, so a two-line y label fits along the axis of a narrow chart.
+  const height = Math.max(280, width * 0.6);
+  if (panel.view === "per_dataset") return Math.round(Math.min(520, height));
+  // A view over datasets or seeds has one chart. Its height follows its width only, not the
+  // height of the window.
+  return Math.round(height);
+}
+
+function drawChart(container, panel, domain) {
+  const width = Math.max(260, container.clientWidth);
+  const height = chartHeight(panel, width);
+  const margin = { top: 14, right: 14, bottom: 40, left: 62 };
+  const methods = DATA.methods.filter((m) => panel.series[m.id] && !state.hidden.has(m.id));
+  const series = plotSeries(panel);
+  const xs = Object.values(series)[0].x;
+  const x0 = 0, x1 = xs[xs.length - 1];
+  const [y0, y1] = domain;
+  const sx = (x) => margin.left + ((x - x0) / (x1 - x0)) * (width - margin.left - margin.right);
+  const sy = logScale(domain, margin.top, height - margin.bottom);
+
+  const svg = el("svg:svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": panel.title });
+  container._sx = sx;
+  container._lastX = x1;
+  container._plotLeft = margin.left;
+  container._plotRight = width - margin.right;
+
+  for (const t of logTicks(y0, y1)) {
+    svg.append(el("svg:line", { class: "gridline", x1: margin.left, x2: width - margin.right, y1: sy(t), y2: sy(t) }));
+    svg.append(el("svg:text", { x: margin.left - 8, y: sy(t) + 4, "text-anchor": "end", text: fmt.format(t) }));
+  }
+  for (const t of niceTicks(x0, x1, Math.max(3, Math.floor(width / 110)))) {
+    svg.append(el("svg:line", { class: "axis", x1: sx(t), x2: sx(t), y1: height - margin.bottom, y2: height - margin.bottom + 4 }));
+    svg.append(el("svg:text", { x: sx(t), y: height - margin.bottom + 17, "text-anchor": "middle", text: fmt.format(t) }));
+  }
+  svg.append(el("svg:line", { class: "axis", x1: margin.left, x2: width - margin.right, y1: height - margin.bottom, y2: height - margin.bottom }));
+  svg.append(el("svg:text", { class: "axis-title", x: (margin.left + width - margin.right) / 2, y: height - 6, "text-anchor": "middle", text: "Iterations" }));
+  const ylabel = el("svg:text", { class: "axis-title", transform: `translate(14,${(margin.top + height - margin.bottom) / 2}) rotate(-90)`, "text-anchor": "middle" });
+  panel.ylabel.split("\n").forEach((line, i, lines) => ylabel.append(el("svg:tspan", { x: 0, dy: i === 0 ? `${-(lines.length - 1) * 0.6 + 0.3}em` : "1.2em", text: line })));
+  svg.append(ylabel);
+
+  for (const designEnd of panel.initialDesignEnds) {
+    const x = sx(designEnd);
+    svg.append(el("svg:line", { class: "best", x1: x, x2: x, y1: margin.top, y2: height - margin.bottom }));
+  }
+
+  const plot = el("svg:g");
+  for (const m of methods) {
+    const s = series[m.id];
+    if (m.band === "edges") {
+      // A bound has no band to fill: draw its band edges as thin lines, where they differ from the line.
+      for (const edge of [s.lower, s.upper]) {
+        if (edge.some((v, i) => v !== s.center[i])) {
+          plot.append(el("svg:path", { d: stepPath(s.x, edge, sx, sy, x1), fill: "none", stroke: colorOf(m), "stroke-width": 1, "stroke-dasharray": dashOf(m, true) }));
+        }
+      }
+    } else {
+      plot.append(el("svg:path", { d: bandPath(s.x, s.lower, s.upper, sx, sy, x1), fill: colorOf(m), "fill-opacity": 0.12 }));
+    }
+  }
+  methods.forEach((m) => {
+    const s = series[m.id];
+    plot.append(el("svg:path", {
+      d: stepPath(s.x, s.center, sx, sy, x1), fill: "none", stroke: colorOf(m), "stroke-width": 2,
+      "stroke-linejoin": "round", "stroke-dasharray": dashOf(m, false),
+    }));
+  });
+  svg.append(plot);
+
+  // The iteration of the table, as a line. showEvaluation moves it.
+  container._evalLine = el("svg:line", { class: "eval-line", y1: margin.top, y2: height - margin.bottom });
+  container._evalLabel = el("svg:text", { class: "eval-label", y: margin.top - 3, "text-anchor": "middle", text: "" });
+  svg.append(container._evalLine, container._evalLabel);
+
+  const hover = el("svg:g", { "pointer-events": "none" });
+  svg.append(hover);
+  const overlay = el("svg:rect", { x: margin.left, y: margin.top, width: width - margin.left - margin.right, height: height - margin.top - margin.bottom, fill: "transparent" });
+  svg.append(overlay);
+
+  const showAt = (event) => {
+    const box = svg.getBoundingClientRect();
+    const px = ((event.clientX - box.left) / box.width) * width;
+    const at = Math.min(x1, Math.max(xs[0], Math.round(x0 + ((px - margin.left) / (width - margin.left - margin.right)) * (x1 - x0))));
+    const index = xs.indexOf(at);
+    if (index < 0) return;
+    hover.replaceChildren(el("svg:line", { class: "crosshair", x1: sx(at), x2: sx(at), y1: margin.top, y2: height - margin.bottom }));
+    const rows = methods.map((m) => ({ m, s: series[m.id] })).sort((a, b) => b.s.center[index] - a.s.center[index]);
+    for (const { m, s } of rows) hover.append(hoverDot(m, sx(at), sy(s.center[index])));
+    const title = batch() > 1 ? `Iteration ${at} (${at * batch()} evaluations)` : `Iteration ${at}`;
+    showTooltip(event, title, rows.map(({ m, s }) => [m, s.center[index], s.lower[index], s.upper[index]]));
+    return at;
+  };
+  overlay.addEventListener("pointermove", showAt);
+  overlay.addEventListener("pointerdown", showAt);
+  overlay.addEventListener("pointerleave", () => { hover.replaceChildren(); hideTooltip(); });
+  overlay.addEventListener("click", (event) => {
+    const at = showAt(event);
+    if (at !== undefined) setIteration(at);
+  });
+
+  container.replaceChildren(svg);
+}
+
+// ---------- nAUC box plots ----------
+
+// The layout of the box plots, from Python (``data.BoxLayout``): the title of the x axis, the
+// label of each model, and each group with the method ID of each model in it.
+function boxLayout() { return metric().boxLayout; }
+// A model has one color in the box plots: the color of its method in the first group.
+function boxModelColor(modelIndex) { return colorOf(methodById[boxLayout().groups[0].methodIds[modelIndex]]); }
+
+function boxModelKeys() {
+  return boxLayout().modelLabels.map((label, modelIndex) => el("span", { class: "key" }, [
+    el("svg:svg", { width: 14, height: 14, viewBox: "0 0 14 14", "aria-hidden": "true" }, [
+      el("svg:rect", { x: 1, y: 1, width: 12, height: 12, rx: 2, fill: boxModelColor(modelIndex), "fill-opacity": 0.25, stroke: boxModelColor(modelIndex), "stroke-width": 1.5 }),
+    ]),
+    el("span", { text: label }),
+  ]));
+}
+
+function boxLegend(over, value) {
+  return [
+    ["box", `Box: the interquartile range (25th to 75th percentile) over ${over}, with the median as the thick line. Whiskers: the lowest and the highest value. One value is ${value}.`],
+    ["models", ""],
+  ];
+}
+
+// The index of the last x of a series at or before the selected iteration, and that x.
+function indexAtIteration(series) {
+  const index = Math.max(0, series.x.filter((x) => x <= iteration()).length - 1);
+  return { index, at: series.x[index] };
+}
+
+// The values of one box, and the iteration that they are at. Python gives them in
+// ``boxValues``: per dataset, the nAUC of each seed, and over datasets, the mean nAUC over
+// the seeds of each dataset, or 1 minus these for a metric with showGap. One list per seed or
+// dataset, one value per x of the series.
+function boxValues(panel, methodId) {
+  const s = panel.series[methodId];
+  if (!s?.boxValues) return null;
+  const { index, at } = indexAtIteration(s);
+  return { values: s.boxValues.map((values) => values[index]), at };
+}
+
+// The log y range of a box chart: all box values of all methods at all iterations, so the axis
+// stays still when the slider or a method changes. The top is 1, the largest nAUC, or for a gap
+// the largest value. Computed once per panel.
+function boxDomain(panel) {
+  if (!panel._boxDomain) {
+    const values = [];
+    for (const s of Object.values(panel.series)) for (const list of s.boxValues || []) values.push(...list);
+    panel._boxDomain = logDomain(values, metricGap() ? null : 1);
+  }
+  return panel._boxDomain;
+}
+
+// The percentile ``q`` (0 to 1) of sorted values, with linear interpolation, as pandas and numpy.
+function quantile(sorted, q) {
+  const position = (sorted.length - 1) * q;
+  const below = Math.floor(position);
+  const above = Math.min(below + 1, sorted.length - 1);
+  return sorted[below] + (position - below) * (sorted[above] - sorted[below]);
+}
+
+function boxStats(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return { min: sorted[0], q1: quantile(sorted, 0.25), median: quantile(sorted, 0.5), q3: quantile(sorted, 0.75), max: sorted[sorted.length - 1], count: sorted.length };
+}
+
+function drawBoxChart(container, panel) {
+  const width = Math.max(260, container.clientWidth);
+  const height = chartHeight(panel, width);
+  const margin = { top: 22, right: 14, bottom: 40, left: 62 };
+  const [y0, y1] = boxDomain(panel);
+  const plotWidth = width - margin.left - margin.right;
+  const sy = logScale([y0, y1], margin.top, height - margin.bottom);
+  const { axisLabel, modelLabels, groups } = boxLayout();
+  const groupWidth = plotWidth / groups.length;
+  // Each model keeps its slot in each group, so the boxes do not move when a method is hidden.
+  const slotWidth = (groupWidth * 0.84) / modelLabels.length;
+  const boxWidth = Math.min(slotWidth * 0.72, 40);
+  const slotX = (g, j) => margin.left + g * groupWidth + groupWidth * 0.08 + (j + 0.5) * slotWidth;
+  const over = panel.view === "per_dataset" ? "seeds" : "datasets";
+
+  const svg = el("svg:svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": `nAUC box plots, ${panel.title}` });
+  for (const t of logTicks(y0, y1)) {
+    svg.append(el("svg:line", { class: "gridline", x1: margin.left, x2: width - margin.right, y1: sy(t), y2: sy(t) }));
+    svg.append(el("svg:text", { x: margin.left - 8, y: sy(t) + 4, "text-anchor": "end", text: fmt.format(t) }));
+  }
+  groups.forEach(({ label }, g) => {
+    const x = margin.left + (g + 0.5) * groupWidth;
+    svg.append(el("svg:text", { class: "box-label", x, y: height - margin.bottom + 17, "text-anchor": "middle", text: label }));
+    if (g > 0) svg.append(el("svg:line", { class: "gridline", x1: margin.left + g * groupWidth, x2: margin.left + g * groupWidth, y1: margin.top, y2: height - margin.bottom }));
+  });
+  svg.append(el("svg:line", { class: "axis", x1: margin.left, x2: width - margin.right, y1: height - margin.bottom, y2: height - margin.bottom }));
+  svg.append(el("svg:text", { class: "axis-title", x: (margin.left + width - margin.right) / 2, y: height - 6, "text-anchor": "middle", text: axisLabel }));
+  svg.append(el("svg:text", { class: "axis-title", transform: `translate(14,${(margin.top + height - margin.bottom) / 2}) rotate(-90)`, "text-anchor": "middle", text: `${naucName()} (${metricGap() ? "↓" : "↑"})` }));
+
+  const hover = el("svg:g", { "pointer-events": "none" });
+  let shownAt = null;
+  groups.forEach((boxGroup, g) => {
+    modelLabels.forEach((modelLabel, j) => {
+      const method = methodById[boxGroup.methodIds[j]];
+      if (!method || state.hidden.has(method.id)) return;
+      const box = boxValues(panel, method.id);
+      if (!box || !box.values.length) return;
+      shownAt = box.at;
+      const st = boxStats(box.values);
+      const cx = slotX(g, j), color = boxModelColor(j), half = boxWidth / 2;
+      const group = el("svg:g", {}, [
+        el("svg:line", { x1: cx, x2: cx, y1: sy(st.max), y2: sy(st.q3), stroke: color, "stroke-width": 1.2 }),
+        el("svg:line", { x1: cx, x2: cx, y1: sy(st.q1), y2: sy(st.min), stroke: color, "stroke-width": 1.2 }),
+        el("svg:line", { x1: cx - half / 2, x2: cx + half / 2, y1: sy(st.max), y2: sy(st.max), stroke: color, "stroke-width": 1.2 }),
+        el("svg:line", { x1: cx - half / 2, x2: cx + half / 2, y1: sy(st.min), y2: sy(st.min), stroke: color, "stroke-width": 1.2 }),
+        el("svg:rect", { x: cx - half, y: sy(st.q3), width: boxWidth, height: Math.max(1, sy(st.q1) - sy(st.q3)), fill: color, "fill-opacity": 0.22, stroke: color, "stroke-width": 1.5 }),
+        el("svg:line", { x1: cx - half, x2: cx + half, y1: sy(st.median), y2: sy(st.median), stroke: color, "stroke-width": 2.5 }),
+      ]);
+      svg.append(group);
+      // A transparent target the height of the plot, so a short box is also easy to point at.
+      const target = el("svg:rect", { x: cx - slotWidth / 2, y: margin.top, width: slotWidth, height: height - margin.top - margin.bottom, fill: "transparent" });
+      const show = (event) => {
+        hover.replaceChildren(el("svg:rect", { x: cx - slotWidth / 2, y: margin.top, width: slotWidth, height: height - margin.top - margin.bottom, fill: "var(--ink)", "fill-opacity": 0.05 }));
+        showBoxTooltip(event, `${modelLabel}, ${boxGroup.label}, iteration ${box.at}`, method, st, over);
+      };
+      target.addEventListener("pointermove", show);
+      target.addEventListener("pointerdown", show);
+      target.addEventListener("pointerleave", () => { hover.replaceChildren(); hideTooltip(); });
+      svg.append(target);
+    });
+  });
+  svg.insertBefore(hover, svg.firstChild);
+  if (shownAt !== null) {
+    svg.append(el("svg:text", { class: "eval-label", x: width - margin.right, y: margin.top - 8, "text-anchor": "end", text: `${naucName()} at iteration ${shownAt}` }));
+  } else {
+    svg.append(el("svg:text", { x: margin.left + plotWidth / 2, y: (margin.top + height - margin.bottom) / 2, "text-anchor": "middle", text: "No box: all methods are hidden." }));
+  }
+  container.replaceChildren(svg);
+}
+
+function showBoxTooltip(event, title, method, st, over) {
+  const row = (glyph, label, value) => el("div", { class: "tt-row" }, [glyph, el("span", { text: label }), el("span", { class: "tt-value", text: value })]);
+  showTooltipContent(event, [
+    el("div", { class: "tt-title", text: title }),
+    row(swatch(method), "Median", fmt.format(st.median)),
+    row(el("span"), "IQR", `${fmt.format(st.q1)}–${fmt.format(st.q3)}`),
+    row(el("span"), "Lowest–highest", `${fmt.format(st.min)}–${fmt.format(st.max)}`),
+    row(el("span"), "Values", `${st.count} ${over}`),
+  ]);
+}
+
+function stepPath(x, y, sx, sy, xEnd) {
+  let d = `M${sx(x[0]).toFixed(1)},${sy(y[0]).toFixed(1)}`;
+  for (let i = 1; i < x.length; i++) d += `H${sx(x[i]).toFixed(1)}V${sy(y[i]).toFixed(1)}`;
+  return d + `H${sx(xEnd).toFixed(1)}`;
+}
+
+function bandPath(x, lower, upper, sx, sy, xEnd) {
+  let d = `M${sx(x[0]).toFixed(1)},${sy(upper[0]).toFixed(1)}`;
+  for (let i = 1; i < x.length; i++) d += `H${sx(x[i]).toFixed(1)}V${sy(upper[i]).toFixed(1)}`;
+  d += `H${sx(xEnd).toFixed(1)}V${sy(lower[lower.length - 1]).toFixed(1)}`;
+  for (let i = x.length - 1; i > 0; i--) d += `H${sx(x[i]).toFixed(1)}V${sy(lower[i - 1]).toFixed(1)}`;
+  return d + `H${sx(x[0]).toFixed(1)}Z`;
+}
+
+// The width in pixels of the value, nAUC and seed-IQR columns of a panel's table: their longest text
+// over all iterations and all methods, in the font of the cells, plus the cell padding
+// (2 x 6 px) and 4 px to spare. Computed once per panel.
+const measureContext = document.createElement("canvas").getContext("2d");
+function textWidth(text, fontSize) {
+  measureContext.font = `${fontSize}px ${getComputedStyle(document.body).fontFamily}`;
+  return measureContext.measureText(text).width;
+}
+function columnWidths(panel) {
+  if (!panel._columnWidths) {
+    const cellWidth = (summary, i) => Math.max(textWidth(fmt.format(summary.center[i]), 13),
+      summary.lower ? textWidth(`${fmt.format(summary.lower[i])}–${fmt.format(summary.upper[i])}`, 12) : 0);
+    let value = textWidth(`${capitalized(panel.center)} ▼`, 12), nauc = textWidth("nAUC ▼", 12);
+    let spread = textWidth(`${SPREAD_HEADER} ▼`, 12);
+    for (const s of Object.values(panel.series)) {
+      for (let i = 0; i < s.x.length; i++) {
+        value = Math.max(value, cellWidth(s, i));
+        if (s.nauc) nauc = Math.max(nauc, cellWidth(s.nauc, i));
+        if (s.naucSeedIqr) spread = Math.max(spread, cellWidth(s.naucSeedIqr, i));
+      }
+    }
+    panel._columnWidths = { value: Math.ceil(value) + 16, nauc: Math.ceil(nauc) + 16, spread: Math.ceil(spread) + 16 };
+  }
+  return panel._columnWidths;
+}
+
+// The header of the consistency column: the width of the IQR of the nAUC over seeds.
+const SPREAD_HEADER = "Seed IQR of nAUC";
+
+function valuesTable(panel) {
+  // Each series holds every iteration of its runs, so the last x at or before the slider is exact.
+  const { index } = indexAtIteration(Object.values(panel.series)[0]);
+  const methods = DATA.methods.filter((m) => panel.series[m.id] && !state.hidden.has(m.id));
+  const hasNauc = methods.every((m) => panel.series[m.id].nauc);
+  const hasSpread = methods.every((m) => panel.series[m.id].naucSeedIqr);
+  const [key, direction] = state.sort.split("-");
+  const summaryOf = (m) => ({ nauc: panel.series[m.id].nauc, spread: panel.series[m.id].naucSeedIqr })[key] || panel.series[m.id];
+  // Array.sort is stable, so methods with the same value keep the legend order. The bound
+  // has no seed IQR, so it stays last when the seed IQR sets the order.
+  if (key !== "method" && (key !== "nauc" || hasNauc) && (key !== "spread" || hasSpread)) {
+    const value = (m) => (key === "spread" && m.bound ? Infinity : summaryOf(m).center[index]);
+    methods.sort((a, b) => {
+      const [va, vb] = [value(a), value(b)];
+      if (va === vb) return 0;
+      if (va === Infinity || vb === Infinity) return va === Infinity ? 1 : -1;
+      return (direction === "desc" ? -1 : 1) * (va - vb);
+    });
+  }
+  const head = el("tr", {}, [
+    el("th", {}, [sortButton("Method", "method", "Show the methods in the legend order")]),
+    sortHeader("value", capitalized(panel.center), panel.center),
+    ...(hasNauc ? [sortHeader("nauc", "nAUC", `nAUC ${panel.center}`)] : []),
+    ...(hasSpread ? [sortHeader("spread", SPREAD_HEADER, "seed IQR of the nAUC", true)] : []),
+  ]);
+  const body = methods.map((m) => {
+    const s = panel.series[m.id];
+    return el("tr", m.baseline ? { class: "baseline", title: "Baseline" } : {}, [
+      el("td", {}, [el("span", { class: "method-cell" }, [swatch(m), el("span", { text: m.label })])]),
+      valueCell(s, index),
+      ...(hasNauc ? [valueCell(s.nauc, index)] : []),
+      ...(hasSpread ? [m.bound ? el("td") : valueCell(s.naucSeedIqr, index)] : []),
+    ]);
+  });
+  const widths = columnWidths(panel);
+  const columns = el("colgroup", {}, [
+    el("col"),
+    el("col", { style: `width: ${widths.value}px` }),
+    ...(hasNauc ? [el("col", { style: `width: ${widths.nauc}px` })] : []),
+    ...(hasSpread ? [el("col", { style: `width: ${widths.spread}px` })] : []),
+  ]);
+  return [el("table", {}, [columns, el("thead", {}, [head]), el("tbody", {}, body)])];
+}
+
+// A table cell with the line's value of a summary at an iteration, and the band's edges below it, if it has a band.
+function valueCell(summary, index) {
+  return el("td", {}, [
+    document.createTextNode(fmt.format(summary.center[index])),
+    ...(summary.lower ? [el("span", { class: "cell-band", text: `${fmt.format(summary.lower[index])}–${fmt.format(summary.upper[index])}` })] : []),
+  ]);
+}
+
+// How the chart across datasets aggregates the runs: the median and the IQR over datasets,
+// or the mean and its bootstrap interval over seeds, each with its number of values.
+function spreadMenu() {
+  const group = el("div", { class: "segmented", role: "group", "aria-label": "Aggregation type", id: "spread" });
+  const spreads = spreadViews().map((id) => {
+    const panel = metric().panels.find((p) => p.view === id && p.batchSize === batch());
+    const n = panel ? Object.values(panel.series)[0].valueCount : "";
+    return [id, id === "across_datasets" ? `Median, IQR (${n} datasets)` : `Mean, ${topInterval()} (${n} seeds)`];
+  });
+  segmented(group, spreads, state.view, (v) => update({ view: v }));
+  return el("div", { class: "spread" }, [el("span", { class: "control-label", text: "Aggregation type" }), group]);
+}
+
+// The name of the bootstrap band, for example "95% interval".
+function topInterval() {
+  const panel = metric().panels.find((p) => p.view === "bootstrap");
+  return panel ? panel.interval : "interval";
+}
+
+function capitalized(text) { return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// The header of a column that sorts the tables by its value: "value" (the line), "nauc" or "spread".
+// A click sorts by this column, best first, or turns the order around if it already sorts.
+// The best is the highest value, or the lowest if ``lowerIsBetter``.
+function sortHeader(key, text, what, lowerIsBetter = false) {
+  const sorts = state.sort.startsWith(`${key}-`);
+  const desc = state.sort === `${key}-desc`;
+  const arrow = sorts ? (desc ? " ▼" : " ▲") : "";
+  const next = sorts ? (desc ? "asc" : "desc") : (lowerIsBetter ? "asc" : "desc");
+  return el("th", { "aria-sort": sorts ? (desc ? "descending" : "ascending") : "none" }, [
+    sortButton(`${text}${arrow}`, `${key}-${next}`,
+      next === "asc" ? `Show the lowest ${what} first` : `Show the highest ${what} first`),
+  ]);
+}
+
+// A header button that sets the order of all tables. It is pressed when its column sets the order.
+function sortButton(text, sort, title) {
+  const pressed = state.sort.split("-")[0] === sort.split("-")[0];
+  const button = el("button", { type: "button", class: "sort", text, title, "aria-pressed": String(pressed), "data-focus-key": `sort:${text.split(" ")[0]}` });
+  button.addEventListener("click", () => setSort(sort));
+  return button;
+}
+
+// Order the rows of all tables again, without drawing the charts again.
+function setSort(sort) {
+  const focusKey = document.activeElement?.dataset?.focusKey;
+  state.sort = sort;
+  writeHash();
+  showEvaluation();
+  if (focusKey) document.querySelector(`[data-focus-key="${focusKey}"]`)?.focus({ preventScroll: true });
+}
+
+function setIteration(value) {
+  state.evaluation = Math.min(Math.max(1, value), lastIteration()) * batch();
+  document.getElementById("iteration").value = iteration();
+  writeHash();
+  showEvaluation();
+}
+
+// ---------- Tooltip ----------
+
+const tooltip = document.getElementById("tooltip");
+
+function showTooltip(event, title, rows) {
+  showTooltipContent(event, [el("div", { class: "tt-title", text: title }), ...rows.map(([m, center, lower, upper]) => {
+    const glyph = swatch(m);
+    return el("div", { class: "tt-row" }, [
+      glyph,
+      el("span", { text: m.label }),
+      el("span", { class: "tt-value" }, [document.createTextNode(fmt.format(center) + " "), el("span", { class: "tt-band", text: `(${fmt.format(lower)}–${fmt.format(upper)})` })]),
+    ]);
+  })]);
+}
+
+function showTooltipContent(event, nodes) {
+  tooltip.replaceChildren(...nodes);
+  tooltip.style.display = "block";
+  const { offsetWidth: w, offsetHeight: h } = tooltip;
+  let left = event.clientX + 16, top = event.clientY + 16;
+  if (left + w > window.innerWidth - 8) left = event.clientX - w - 16;
+  if (top + h > window.innerHeight - 8) top = Math.max(8, window.innerHeight - h - 8);
+  tooltip.style.left = Math.max(8, left) + "px";
+  tooltip.style.top = top + "px";
+}
+
+function hideTooltip() { tooltip.style.display = "none"; }
+
+// ---------- Update loop ----------
+
+function update(changes) {
+  // The controls are built again, so give focus back to the same control afterwards.
+  const focusKey = document.activeElement?.dataset?.focusKey;
+  Object.assign(state, changes || {});
+  keepValidState();
+  writeHash();
+  renderControls();
+  renderPanels();
+  if (focusKey) document.querySelector(`[data-focus-key="${focusKey}"]`)?.focus({ preventScroll: true });
+}
+
+// writeHash uses replaceState, which fires no hashchange. So this runs only for a new
+// address, for example a pasted link or the back button.
+window.addEventListener("hashchange", () => { readHash(); update(); });
+document.getElementById("iteration").addEventListener("input", (e) => setIteration(Number(e.target.value)));
+document.getElementById("all-methods").addEventListener("click", () => update({ hidden: new Set() }));
+document.getElementById("no-methods").addEventListener("click", () => update({ hidden: new Set(toggleableMethods().map((m) => m.id)) }));
+
+let resizeTimer = null;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawAllCharts, 120); });
+
+// ---------- Theme ----------
+
+// "system" removes the attribute, so the CSS follows prefers-color-scheme.
+function setTheme(choice) {
+  if (choice === "system") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = choice;
+  try { if (choice === "system") localStorage.removeItem("theme"); else localStorage.setItem("theme", choice); } catch {}
+  for (const b of document.querySelectorAll("#theme button")) b.setAttribute("aria-pressed", String(b.dataset.themeChoice === choice));
+}
+document.getElementById("theme").addEventListener("click", (e) => {
+  const button = e.target.closest("button[data-theme-choice]");
+  if (button) setTheme(button.dataset.themeChoice);
+});
+setTheme(document.documentElement.dataset.theme || "system");
+
+readHash();
+update();
+</script>
+</body>
+</html>

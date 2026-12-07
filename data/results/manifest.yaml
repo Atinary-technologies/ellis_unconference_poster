@@ -1,0 +1,149 @@
+schema_version: 1
+methods:
+  gp-bo: GP-BO
+  kumo: Kumo-BO
+  limix: LimiX-BO
+  mitra: Mitra-BO
+  random: Random search
+  tabfm: TabFM-BO
+  tabicl: TabICL-BO
+  tabpfn: TabPFN-BO
+  gp-bo-init-1xd: GP-BO, 1×D
+  gp-bo-init-2xd: GP-BO, 2×D
+  gp-bo-init-3xd: GP-BO, 3×D
+  gp-bo-init-4xd: GP-BO, 4×D
+  random-init-design: Random search (initial-design sweep)
+  tabicl-init-1xd: TabICL-BO, 1×D
+  tabicl-init-2xd: TabICL-BO, 2×D
+  tabicl-init-3xd: TabICL-BO, 3×D
+  tabicl-init-4xd: TabICL-BO, 4×D
+  tabpfn-init-1xd: TabPFN-BO, 1×D
+  tabpfn-init-2xd: TabPFN-BO, 2×D
+  tabpfn-init-3xd: TabPFN-BO, 3×D
+  tabpfn-init-4xd: TabPFN-BO, 4×D
+  gp-bo-noise-0.1: GP-BO, noise 0.1σ
+  gp-bo-noise-0.25: GP-BO, noise 0.25σ
+  gp-bo-noise-0.5: GP-BO, noise 0.5σ
+  gp-bo-noise-1.0: GP-BO, noise 1σ
+  random-noise-0.1: Random search, noise 0.1σ
+  random-noise-0.25: Random search, noise 0.25σ
+  random-noise-0.5: Random search, noise 0.5σ
+  random-noise-1.0: Random search, noise 1σ
+  tabicl-noise-0.1: TabICL-BO, noise 0.1σ
+  tabicl-noise-0.25: TabICL-BO, noise 0.25σ
+  tabicl-noise-0.5: TabICL-BO, noise 0.5σ
+  tabicl-noise-1.0: TabICL-BO, noise 1σ
+  tabpfn-noise-0.1: TabPFN-BO, noise 0.1σ
+  tabpfn-noise-0.25: TabPFN-BO, noise 0.25σ
+  tabpfn-noise-0.5: TabPFN-BO, noise 0.5σ
+  tabpfn-noise-1.0: TabPFN-BO, noise 1σ
+results:
+- name: observation_noise
+  budget: 90
+  batch_sizes:
+  - 1
+  seeds:
+  - 0
+  - 90
+  - 180
+  - 270
+  - 360
+  - 450
+  - 540
+  - 630
+  - 720
+  - 810
+  - 900
+  - 990
+  - 1080
+  - 1170
+  - 1260
+  - 1350
+  - 1440
+  - 1530
+  - 1620
+  - 1710
+  failed_runs: []
+- name: full_coverage_seeded
+  budget: 90
+  batch_sizes:
+  - 1
+  - 3
+  seeds:
+  - 0
+  - 90
+  - 180
+  - 270
+  - 360
+  - 450
+  - 540
+  - 630
+  - 720
+  - 810
+  - 900
+  - 990
+  - 1080
+  - 1170
+  - 1260
+  - 1350
+  - 1440
+  - 1530
+  - 1620
+  - 1710
+  - 1800
+  - 1890
+  - 1980
+  - 2070
+  - 2160
+  - 2250
+  - 2340
+  - 2430
+  - 2520
+  - 2610
+  - 2700
+  - 2790
+  - 2880
+  - 2970
+  - 3060
+  - 3150
+  - 3240
+  - 3330
+  - 3420
+  - 3510
+  - 3600
+  - 3690
+  - 3780
+  - 3870
+  - 3960
+  - 4050
+  - 4140
+  - 4230
+  - 4320
+  - 4410
+  failed_runs: []
+- name: initial_design
+  budget: 90
+  batch_sizes:
+  - 1
+  seeds:
+  - 0
+  - 90
+  - 180
+  - 270
+  - 360
+  - 450
+  - 540
+  - 630
+  - 720
+  - 810
+  - 900
+  - 990
+  - 1080
+  - 1170
+  - 1260
+  - 1350
+  - 1440
+  - 1530
+  - 1620
+  - 1710
+  failed_runs: []

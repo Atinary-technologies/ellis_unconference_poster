@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+# The dashboard that `uv run python -m bo_metrics` writes.
+site/
+# The compute-cost figures that `uv run python -m bo_metrics.compute_cost` writes.
+/figures/
+# Local tool settings.
+.claude/

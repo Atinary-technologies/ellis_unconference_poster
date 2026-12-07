@@ -1,0 +1,7 @@
+dataset_id,objective,goal,row_count,best_value,worst_value,reference,data_url,license,replicates,preprocessing_script
+dreher_doyle,yield,max,3955,99.99999,0.0,"Ahneman, Estrada, Lin, Dreher and Doyle, Science 2018 (doi 10.1126/science.aar5169)",https://github.com/leojklarner/gauche,MIT,"One value for each condition, as published in GAUCHE.",build_dreher_doyle.py
+minot_ir_borylation,Conversion %,max,4725,87.0,0.0,"Minot, Stenzhorn et al., Nat. Comput. Sci. 2026 (doi 10.1038/s43588-026-01063-0)",https://doi.org/10.5281/zenodo.20773622,CC-BY-4.0,The median of the repeated wells.,build_minot_ir_borylation.py
+ni_suzuki_monophosphines,yield,max,450,100.0,0.0,"Newman-Stonebraker et al., Science 2021 (doi 10.1126/science.abj4213)",https://github.com/doyle-lab-ucla/ochem-data,CC-BY-4.0,"One value for each condition, as published in ochem-data.",build_ni_suzuki_monophosphines.py
+olympus_suzuki,yield,max,247,96.9,2.4,"Häse et al., Mach. Learn.: Sci. Technol. 2021 (doi 10.1088/2632-2153/abedc8)",https://github.com/aspuru-guzik-group/olympus,MIT,Olympus lists each condition one time.,build_olympus_suzuki.py
+perera_suzuki,yield,max,3696,100.0,0.0,"Perera et al., Science 2018 (doi 10.1126/science.aap9112)",https://github.com/b-shields/edbo,MIT,"One value for each condition, as published in EDBO.",build_perera_suzuki.py
+shields_direct_arylation,yield,max,1728,100.0,0.0,"Shields et al., Nature 2021 (doi 10.1038/s41586-021-03213-y)",https://github.com/b-shields/edbo,MIT,"One value for each condition, as published in EDBO.",build_shields_direct_arylation.py
